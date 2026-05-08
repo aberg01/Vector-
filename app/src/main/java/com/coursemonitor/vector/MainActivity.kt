@@ -13,20 +13,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Navigation
-import androidx.compose.material.icons.outlined.Speed
-import androidx.compose.material.icons.outlined.Terrain
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -49,6 +45,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.coursemonitor.vector.ui.instruments.CourseDeviationBar
+import com.coursemonitor.vector.ui.instruments.HsiCompassRose
+import com.coursemonitor.vector.ui.instruments.VerticalTape
 import com.coursemonitor.vector.ui.theme.CourseMonitorTheme
 import android.content.pm.PackageManager
 
@@ -132,35 +131,81 @@ private fun CourseMonitorScreen(vm: CourseViewModel) {
             }
 
             Text(
-                text = "Tippe auf einen Wert, um ein Ziel festzulegen.",
+                text = "Instrumente antippen: Zielwerte bearbeiten (HSI / Streifen).",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            ValueRow(
-                icon = { Icon(Icons.Outlined.Terrain, contentDescription = null) },
-                label = "Höhe (GPS)",
-                valueCurrent = state.altitudeMeters?.let { String.format("%.0f m", it) } ?: "—",
-                valueTarget = state.targetAltitudeMeters?.let { String.format("Ziel %.0f m", it) }
-                    ?: "Kein Ziel",
-                onClick = { editField = TargetField.ALTITUDE },
-            )
-            ValueRow(
-                icon = { Icon(Icons.Outlined.Speed, contentDescription = null) },
-                label = "Geschwindigkeit",
-                valueCurrent = state.speedMps?.let { String.format("%.1f km/h", it * 3.6f) } ?: "—",
-                valueTarget = state.targetSpeedKmh?.let { String.format("Ziel %.1f km/h", it) }
-                    ?: "Kein Ziel",
-                onClick = { editField = TargetField.SPEED },
-            )
-            ValueRow(
-                icon = { Icon(Icons.Outlined.Navigation, contentDescription = null) },
-                label = "Kurs über Grund",
-                valueCurrent = state.bearingDegrees?.let { String.format("%.0f°", it) } ?: "—",
-                valueTarget = state.targetBearingDegrees?.let { String.format("Ziel %.0f°", it) }
-                    ?: "Kein Ziel",
-                onClick = { editField = TargetField.BEARING },
-            )
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(332.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                ),
+                elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight()
+                        .padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val alt = state.altitudeMeters
+                    val spdKmh = state.speedMps?.times(3.6)?.toDouble()
+
+                    VerticalTape(
+                        value = alt,
+                        target = state.targetAltitudeMeters,
+                        label = "HÖHE",
+                        unit = "m",
+                        majorStep = 20.0,
+                        minorStep = 10.0,
+                        visibleSpan = 100.0,
+                        modifier = Modifier
+                            .weight(0.26f)
+                            .fillMaxHeight(),
+                        onClick = { editField = TargetField.ALTITUDE },
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        HsiCompassRose(
+                            bearingDeg = state.bearingDegrees,
+                            targetBearingDeg = state.targetBearingDegrees,
+                            modifier = Modifier.fillMaxWidth(),
+                            sizeDp = 228.dp,
+                            onClick = { editField = TargetField.BEARING },
+                        )
+                        CourseDeviationBar(
+                            courseErrorDeg = state.courseErrorDegrees,
+                            onCourse = state.onCourse,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+
+                    VerticalTape(
+                        value = spdKmh,
+                        target = state.targetSpeedKmh?.toDouble(),
+                        label = "SPD",
+                        unit = "km/h",
+                        majorStep = 10.0,
+                        minorStep = 5.0,
+                        visibleSpan = 50.0,
+                        modifier = Modifier
+                            .weight(0.26f)
+                            .fillMaxHeight(),
+                        onClick = { editField = TargetField.SPEED },
+                    )
+                }
+            }
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -169,26 +214,19 @@ private fun CourseMonitorScreen(vm: CourseViewModel) {
                 ),
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Kursabweichung", style = MaterialTheme.typography.titleMedium)
-                    val err = state.courseErrorDegrees
-                    when {
-                        err == null -> Text("Setze einen Zielkurs und bewege dich, um die Abweichung zu sehen.")
-                        state.onCourse -> Text(
-                            "Im Korridor (±6°). Sanfte Vibration bestätigt den Kurs.",
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        else -> Text(
-                            "Abweichung: ${String.format("%.1f°", err)} — " +
-                                if (err > 0) "Ziel rechts (Doppelpuls)" else "Ziel links (langer Puls)",
-                        )
-                    }
+                    Text("Bewegungsvektor", style = MaterialTheme.typography.titleMedium)
                     val vn = state.velocityNorthMps
                     val ve = state.velocityEastMps
                     if (vn != null && ve != null) {
                         Text(
-                            "Bewegungsvektor (lokal): Nord ${String.format("%.2f", vn)} m/s, " +
-                                "Ost ${String.format("%.2f", ve)} m/s",
-                            style = MaterialTheme.typography.bodySmall,
+                            "Nord ${String.format("%.2f", vn)} m/s · Ost ${String.format("%.2f", ve)} m/s",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    } else {
+                        Text(
+                            "Warte auf GPS-Geschwindigkeit und Kurs.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
@@ -284,38 +322,6 @@ private fun MonitoringCard(
                 },
                 style = MaterialTheme.typography.bodyMedium,
             )
-        }
-    }
-}
-
-@Composable
-private fun ValueRow(
-    icon: @Composable () -> Unit,
-    label: String,
-    valueCurrent: String,
-    valueTarget: String,
-    onClick: () -> Unit,
-) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() },
-    ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            icon()
-            Column(Modifier.weight(1f)) {
-                Text(label, style = MaterialTheme.typography.labelLarge)
-                Text(valueCurrent, style = MaterialTheme.typography.titleMedium)
-                Text(
-                    valueTarget,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
         }
     }
 }
